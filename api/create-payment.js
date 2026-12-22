@@ -28,8 +28,9 @@ module.exports = async function handler(req, res) {
     try {
       data = JSON.parse(raw);
     } catch (e) {
+      const cleanText = raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
       return res.status(502).json({
-        error: `RaptorPay HTTP ${response.status}: ${raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)}`,
+        error: 'RaptorPay HTTP ' + response.status + ': ' + cleanText,
       });
     }
 
