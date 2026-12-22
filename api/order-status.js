@@ -1,54 +1,50 @@
-module.exports = async function handler(req, res) {
-  const orderId = (req.query && req.query.orderId) ? String(req.query.orderId).trim() : '';
-  if (!orderId) {
-    return res.status(400).json({ error: 'Missing orderId' });
-  }
+const admin = require('firebase-admin');
 
-  const apiKey = process.env.RAPTOR_API_KEY || 'qp_live_0022f706179d140698be627bac659b1f24fedb44';
-  const endpoints = [
-    'https://raptorpay.vercel.app/api/developer/order-status/' + encodeURIComponent(orderId) + '?quick_api=' + encodeURIComponent(apiKey),
-    'https://raptorpay.vercel.app/api/order-status/' + encodeURIComponent(orderId) + '?quick_api=' + encodeURIComponent(apiKey),
-    'https://raptorpay.vercel.app/api/v1/order-status/' + encodeURIComponent(orderId) + '?quick_api=' + encodeURIComponent(apiKey),
-  ];
+if (!admin.apps.length) {
+  admin.initializeApp({
+    credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)),
+    databaseURL: process.env.FIREBASE_DB_URL || 'https://quick-pay-3771c-default-rtdb.firebaseio.com',
+  });
+}
 
-  let lastStatus = 500;
-  let lastError = 'Failed to verify order';
+const db = admin.database();
 
-  for (let i = 0; i < endpoints.length; i++) {
-    try {
-      const response = await fetch(endpoints[i], {
-        method: 'GET',
-        headers: { 'Accept': 'application/json' },
-      });
+// कीमत सर्वर पर तय होती है, ताकि कोई browser से amount न बदल सके
+const PLANS = {
+  'VeloSnap Starter Plan': 10,
+  'VeloSnap Plus Plan': 50,
+  'VeloSnap Pro Plan': 75,
+  'VeloSnap Unlimited Plan': 199,
+};
 
-      const raw = await response.text();
-      let data = null;
-      try {
-        data = JSON.parse(raw);
-      } catch (e) {
-        data = null;
-      }
-
-      if (response.ok && data) {
-        return res.status(200).json(data);
-      }
-
-      lastStatus = response.status;
-      if (data) {
-        const msg = data.error || data.message || JSON.stringify(data);
-        lastError = typeof msg === 'object' ? JSON.stringify(msg) : String(msg);
-      } else {
-        lastError = 'HTTP ' + response.status;
-      }
-
-      if (response.status !== 404) {
-        return res.status(response.status).json({ error: lastError });
-      }
-    } catch (err) {
-      lastStatus = 500;
-      lastError = 'Connection failed: ' + err.message;
+module.exports = async (req, res) => {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
+  try {
+    const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
+    const title = body.title;
+    if (!Object.prototype.hasOwnProperty.call(PLANS, title)) {
+      return res.status(400).json({ error: 'Unknown plan' });
     }
-  }
+    if (!process.env.MERCHANT_UID) throw new Error('MERCHANT_UID is not set');
 
-  return res.status(lastStatus).json({ error: lastError });
+    const link = db.ref('paymentLinks').push();
+    await link.set({
+      userId: process.env.MERCHANT_UID,
+      title,
+      amount: PLANS[title],
+      status: 'active',
+      maxBuyers: 1,
+      createdAt: Date.now(),
+      expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+      redirectUrl: 'https://' + req.headers.host,
+    });
+
+    return res.status(200).json({
+      orderId: link.key,
+      payment_url: 'https://raptorpay.vercel.app/pay.html?id=' + encodeURIComponent(link.key),
+    });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: 'Could not create payment link' });
+  }
 };
