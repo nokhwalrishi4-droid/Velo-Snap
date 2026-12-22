@@ -1,4 +1,3 @@
-```javascript
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -28,9 +27,8 @@ module.exports = async function handler(req, res) {
     try {
       data = JSON.parse(raw);
     } catch (e) {
-      const cleanText = raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
       return res.status(502).json({
-        error: 'RaptorPay HTTP ' + response.status + ': ' + cleanText,
+        error: 'RaptorPay HTTP ' + response.status + ': ' + raw.slice(0, 120),
       });
     }
 
@@ -47,5 +45,4 @@ module.exports = async function handler(req, res) {
   } catch (err) {
     return res.status(500).json({ error: 'Connection failed: ' + err.message });
   }
-};
-```
+}
