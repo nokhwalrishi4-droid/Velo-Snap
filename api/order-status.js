@@ -1,4 +1,5 @@
-export default async function handler(req, res) {
+```javascript
+module.exports = async function handler(req, res) {
   const { orderId } = req.query;
   if (!orderId) {
     return res.status(400).json({ error: 'Missing orderId' });
@@ -14,4 +15,5 @@ export default async function handler(req, res) {
   } catch (err) {
     return res.status(500).json({ error: 'Failed to verify order', details: err.message });
   }
-}
+};
+```
